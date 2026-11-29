@@ -3,7 +3,7 @@ import torch.nn.functional as F
 from tqdm import tqdm
 
 class Trainer:
-    def __init__(self, model, criterion, optimizer, device, sample_loss_weight=1.0, frame_loss_weight=1.0, accumulation_steps=1):
+    def __init__(self, model, criterion, optimizer, device, sample_loss_weight=1.0, frame_loss_weight=1.0, accumulation_steps=1, label_smoothing=0.0):
         if accumulation_steps < 1:
             raise ValueError("accumulation_steps must be >= 1.")
         self.model = model.to(device)
@@ -13,12 +13,13 @@ class Trainer:
         self.sample_loss_weight = sample_loss_weight
         self.frame_loss_weight = frame_loss_weight
         self.accumulation_steps = accumulation_steps
+        self.label_smoothing = label_smoothing
         self.use_amp = device.type == "cuda"
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
 
     def _compute_loss(self, output, labels, frame_labels):
-        sample_loss = F.cross_entropy(output["final_logits"].float(), labels)
-        frame_loss = F.cross_entropy(output["final_frame_logits"].float().reshape(-1, 16), frame_labels.reshape(-1), ignore_index=-100)
+        sample_loss = F.cross_entropy(output["final_logits"].float(), labels, label_smoothing=self.label_smoothing)
+        frame_loss = F.cross_entropy(output["final_frame_logits"].float().reshape(-1, 16), frame_labels.reshape(-1), ignore_index=-100, label_smoothing=self.label_smoothing)
         total_loss = self.sample_loss_weight * sample_loss + self.frame_loss_weight * frame_loss
         return total_loss, sample_loss, frame_loss
 
@@ -46,7 +47,8 @@ class Trainer:
             batch_size = labels.size(0)
             for name, value in zip(loss_names, (total_loss, sample_loss, frame_loss)):
                 loss_totals[name] += value.item() * batch_size
-            self.scaler.scale(total_loss / self.accumulation_steps).backward()
+            accumulation_factor = min(self.accumulation_steps, len(loader) - (step // self.accumulation_steps) * self.accumulation_steps)
+            self.scaler.scale(total_loss / accumulation_factor).backward()
             if (step + 1) % self.accumulation_steps == 0 or (step + 1) == len(loader):
                 self.scaler.step(self.optimizer)
                 self.scaler.update()

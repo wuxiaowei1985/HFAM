@@ -23,6 +23,7 @@ def main():
     cfg.SAVE_MODEL_DIR.mkdir(parents=True, exist_ok=True)
     cfg.TRAIN_SAVE_DIR.mkdir(parents=True, exist_ok=True)
     model = build_model(cfg.CURRENT_MODEL).to(cfg.DEVICE)
+    model = torch.compile(model, mode="max-autotune")
     for parameter in model.parameters():
         parameter.requires_grad = True
     optimizer = torch.optim.AdamW(
@@ -37,6 +38,7 @@ def main():
         criterion=criterion,
         optimizer=optimizer,
         device=cfg.DEVICE,
+        label_smoothing=cfg.LABEL_SMOOTHING,
         sample_loss_weight=getattr(cfg, "SAMPLE_LOSS_WEIGHT", 1.0),
         frame_loss_weight=getattr(cfg, "FRAME_LOSS_WEIGHT", 1.0),
         accumulation_steps=getattr(cfg, "ACCUMULATION_STEPS", 4),
