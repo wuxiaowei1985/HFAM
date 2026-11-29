@@ -2,8 +2,8 @@ from pathlib import Path
 import torch
 
 SEED = 42
-NUM_WORKERS = 4
-BATCH_SIZE = 8
+NUM_WORKERS = 12
+BATCH_SIZE = 4
 EPOCHS = 50
 LR = 1e-4
 NUM_LAYERS = 2

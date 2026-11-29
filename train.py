@@ -39,6 +39,7 @@ def main():
         device=cfg.DEVICE,
         sample_loss_weight=getattr(cfg, "SAMPLE_LOSS_WEIGHT", 1.0),
         frame_loss_weight=getattr(cfg, "FRAME_LOSS_WEIGHT", 1.0),
+        accumulation_steps=getattr(cfg, "ACCUMULATION_STEPS", 4),
     )
     validator = Validator(
         model=model,
@@ -62,6 +63,7 @@ def main():
         print("-" * 70)
         print_metrics("Val", val_metrics)
         print(f"Learning Rate        : {lr:.8f}")
+        print(f"Peak GPU Memory      : {torch.cuda.max_memory_allocated() / 1024**3:.2f} GB")
         print("=" * 70)
         history.update(epoch=epoch + 1, train_metrics=train_metrics, val_metrics=val_metrics, lr=lr)
         torch.save(
