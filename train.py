@@ -22,14 +22,17 @@ def main():
     cfg.RUN_DIR.mkdir(parents=True, exist_ok=True)
     cfg.SAVE_MODEL_DIR.mkdir(parents=True, exist_ok=True)
     cfg.TRAIN_SAVE_DIR.mkdir(parents=True, exist_ok=True)
-    model = build_model(cfg.CURRENT_MODEL).to(cfg.DEVICE)
-    model = torch.compile(model, mode="max-autotune")
+    base_model = build_model(cfg.CURRENT_MODEL).to(cfg.DEVICE)
+    for p in base_model.parameters():
+        if p.requires_grad:
+            p.register_hook(lambda grad: grad.clone())
+    model = torch.compile(base_model, mode="max-autotune")
     for parameter in model.parameters():
         parameter.requires_grad = True
     optimizer = torch.optim.AdamW(
         [parameter for parameter in model.parameters() if parameter.requires_grad],
         lr=cfg.LR,
-        weight_decay=cfg.WEIGHT_DECAY,
+        weight_decay=cfg.WEIGHT_DECAY
     )
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.EPOCHS, eta_min=cfg.MIN_LR)
     criterion = nn.NLLLoss()
@@ -41,15 +44,15 @@ def main():
         label_smoothing=cfg.LABEL_SMOOTHING,
         sample_loss_weight=getattr(cfg, "SAMPLE_LOSS_WEIGHT", 1.0),
         frame_loss_weight=getattr(cfg, "FRAME_LOSS_WEIGHT", 1.0),
-        accumulation_steps=getattr(cfg, "ACCUMULATION_STEPS", 4),
+        accumulation_steps=getattr(cfg, "ACCUMULATION_STEPS", 4)
     )
     validator = Validator(
         model=model,
         criterion=criterion,
         device=cfg.DEVICE,
+        label_smoothing=cfg.LABEL_SMOOTHING,
         final_loss_weight=getattr(cfg, "FINAL_LOSS_WEIGHT", 1.0),
-        frame_loss_weight=getattr(cfg, "FRAME_LOSS_WEIGHT", 1.0),
-        label_smoothing=getattr(cfg, "LABEL_SMOOTHING", 0.0),
+        frame_loss_weight=getattr(cfg, "FRAME_LOSS_WEIGHT", 1.0)
     )
     early_stopping = EarlyStopping(patience=cfg.EARLY_STOPPING_PATIENCE, min_delta=cfg.MIN_DELTA, save_path=cfg.BEST_MODEL)
     history = History()
@@ -71,20 +74,20 @@ def main():
         torch.save(
             {
                 "epoch": epoch + 1,
-                "model": model.state_dict(),
+                "model": base_model.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "scheduler": scheduler.state_dict(),
                 "train_metrics": train_metrics,
-                "val_metrics": val_metrics,
+                "val_metrics": val_metrics
             },
-            cfg.LAST_MODEL,
+            cfg.LAST_MODEL
         )
         stop = early_stopping(
             val_acc=val_metrics["sample_accuracy"],
-            model=model,
+            model=base_model,
             optimizer=optimizer,
             scheduler=scheduler,
-            epoch=epoch,
+            epoch=epoch
         )
         if stop:
             print("Early stopping triggered.")
